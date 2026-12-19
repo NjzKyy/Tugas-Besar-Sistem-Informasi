@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/supabase-storage.php';
+
 function private_dir(): string
 {
     global $config;
@@ -15,20 +17,34 @@ function private_dir(): string
 function save_pdf(string $field): array
 {
     $file = $_FILES[$field] ?? [];
+    $maxSize = uses_supabase_storage() ? 2_000_000 : MAX_PDF_SIZE;
+    $limit = uses_supabase_storage() ? '2 MB' : '5 MB';
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-        throw new FormError('Unggah semua PDF yang diminta. Batas setiap file 5 MB.');
+        throw new FormError("Unggah semua PDF yang diminta. Batas setiap file $limit.");
     }
     $tmp = $file['tmp_name'];
     $size = filesize($tmp);
-    if (!$size || $size > MAX_PDF_SIZE || !is_uploaded_file($tmp)) {
-        throw new FormError('Setiap PDF harus berukuran 1 byte sampai 5 MB.');
+    if (!$size || $size > $maxSize || !is_uploaded_file($tmp)) {
+        throw new FormError("Setiap PDF harus berukuran 1 byte sampai $limit.");
     }
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
     if ($mime !== 'application/pdf' || file_get_contents($tmp, false, null, 0, 5) !== '%PDF-') {
         throw new FormError('Lampiran harus berupa file PDF yang valid.');
     }
     $storageName = bin2hex(random_bytes(24)) . '.pdf';
-    if (!move_uploaded_file($tmp, private_dir() . DIRECTORY_SEPARATOR . $storageName)) {
+    if (uses_supabase_storage()) {
+        $pdf = file_get_contents($tmp);
+        if ($pdf === false) {
+            throw new RuntimeException('Gagal membaca PDF unggahan.');
+        }
+
+        try {
+            supabase_pdf_request('POST', $storageName, $pdf);
+        } catch (Throwable $error) {
+            cleanup_request_pdf($storageName);
+            throw $error;
+        }
+    } elseif (!move_uploaded_file($tmp, private_dir() . DIRECTORY_SEPARATOR . $storageName)) {
         throw new RuntimeException('Gagal menyimpan PDF.');
     }
     $name = preg_replace('/[^a-zA-Z0-9._ -]/', '_', basename(str_replace(chr(92), '/', $file['name'])));
@@ -62,10 +78,7 @@ function request_transaction(callable $work): mixed
             $pdo->rollBack();
         }
         foreach ($newFiles as [$name]) {
-            $path = private_dir() . DIRECTORY_SEPARATOR . $name;
-            if (is_file($path)) {
-                unlink($path);
-            }
+            cleanup_request_pdf($name);
         }
         throw $error;
     }
@@ -173,6 +186,15 @@ function download_request_file(array $user, int $requestId, int $fileId): never
     if (!$file || ($file['kind'] === 'decree' && $user['role'] === 'student' && $request['status'] !== 'completed')) {
         throw new AccessDenied();
     }
+    if (uses_supabase_storage()) {
+        $pdf = supabase_pdf_request('GET', $file['storage_name']);
+        header('Content-Type: application/pdf');
+        header('Content-Length: ' . strlen($pdf));
+        header('Content-Disposition: attachment; filename="' . $file['display_name'] . '"');
+        echo $pdf;
+        exit;
+    }
+
     $path = private_dir() . DIRECTORY_SEPARATOR . basename($file['storage_name']);
     if (!is_readable($path)) {
         throw new AccessDenied();
