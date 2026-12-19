@@ -18,13 +18,23 @@ function db(): PDO
     global $config;
     static $pdo;
     if ($pdo === null) {
+        $options = [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ];
+
+        if (getenv('SIAKADU_DB_TLS') === '1') {
+            $options[PHP_VERSION_ID >= 80400 ? \Pdo\Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA] = __DIR__ . '/tidb-ca.pem';
+            $options[PHP_VERSION_ID >= 80400 ? \Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT : PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
+        }
+
         $pdo = new PDO(
             'mysql:host=' . $config['db_host'] . ';port=' . $config['db_port']
                 . ';dbname=' . $config['db_name'] . ';charset=utf8mb4',
             $config['db_user'],
             $config['db_password'],
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_EMULATE_PREPARES => false]
+            $options
         );
         $pdo->exec("SET time_zone = '+07:00'");
     }

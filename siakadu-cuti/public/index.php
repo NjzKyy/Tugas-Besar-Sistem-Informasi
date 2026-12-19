@@ -15,6 +15,13 @@ session_set_cookie_params([
     'samesite' => 'Lax',
     'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
 ]);
+if (getenv('SIAKADU_SESSION_DRIVER') === 'database') {
+    require_once __DIR__ . '/../app/database-session.php';
+    ini_set('session.cookie_secure', '1');
+    ini_set('session.gc_probability', '1');
+    ini_set('session.gc_divisor', '100');
+    session_set_save_handler(new DatabaseSessionHandler(db(), 3600), true);
+}
 session_start();
 $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
 header('X-Content-Type-Options: nosniff');
