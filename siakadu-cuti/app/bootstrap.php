@@ -25,8 +25,8 @@ function db(): PDO
         ];
 
         if (getenv('SIAKADU_DB_TLS') === '1') {
-            $options[PDO::MYSQL_ATTR_SSL_CA] = __DIR__ . '/tidb-ca.pem';
-            $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
+            $options[PHP_VERSION_ID >= 80400 ? \Pdo\Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA] = __DIR__ . '/tidb-ca.pem';
+            $options[PHP_VERSION_ID >= 80400 ? \Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT : PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
         }
 
         $pdo = new PDO(
