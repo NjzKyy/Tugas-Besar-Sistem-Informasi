@@ -54,13 +54,9 @@ function supabase_pdf_request(string $method, string $name, ?string $pdf = null)
         $options[CURLOPT_POSTFIELDS] = $body;
     }
 
-    try {
-        curl_setopt_array($curl, $options);
-        $response = curl_exec($curl);
-        $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-    } finally {
-        curl_close($curl);
-    }
+    curl_setopt_array($curl, $options);
+    $response = curl_exec($curl);
+    $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
 
     if ($response === false || $status < 200 || $status >= 300) {
         throw new RuntimeException("Operasi penyimpanan PDF gagal ($method, HTTP $status).");
